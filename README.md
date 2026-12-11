@@ -23,7 +23,7 @@ The metrics are files for node_exporter's textfile collector, written by sandbox
 ```nix
 {
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
-  inputs.netbird-extras.url = "github:tioan/nixos-netbird-extras/v0.1.0";
+  inputs.netbird-extras.url = "github:tioan/nixos-netbird-extras/v0.2.0";
   inputs.netbird-extras.inputs.nixpkgs.follows = "nixpkgs";
 
   outputs =
@@ -157,8 +157,8 @@ Connections that cannot be made at all (name not resolving, refused, no route) a
 
 Metrics, published only after a run that succeeded:
 
-- `<prefix>netbird_group_sync_last_success_seconds` – alert when it is older than, say, an hour
-- `<prefix>netbird_group_sync_credential_expiry_seconds{credential="netbird"|"pocketid"|<tokenUsers label>}` – the earliest expiry per credential
+- `<prefix>netbird_group_sync_last_success_timestamp_seconds` – alert when it is older than, say, an hour
+- `<prefix>netbird_group_sync_credential_expiry_timestamp_seconds{credential="netbird"|"pocketid"|<tokenUsers label>}` – the earliest expiry per credential
 - `<prefix>netbird_group_sync_unmanaged_person{username}` – a Pocket ID user in a required group who is not in `people`
 
 ## Tests

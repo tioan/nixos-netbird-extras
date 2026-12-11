@@ -2,7 +2,7 @@
 # Pocket ID (HTTPS, own CA) and the NetBird API, no VM:
 #  - late: both servers come up a few seconds after the run started, as
 #    after a mesh or netbird-server restart - the run retries the refused
-#    connections, succeeds and writes its success metric.
+#    connections, succeeds and writes its metrics, which promtool checks.
 #  - gone: Pocket ID's mesh name never resolves (the build sandbox has no
 #    DNS) - the run retries for CONNECT_RETRY_SECONDS, then fails and writes
 #    no metrics, so a staleness alert and the failed unit still show it.
@@ -76,6 +76,7 @@ pkgs.runCommand "netbird-group-sync-retry"
     nativeBuildInputs = [
       pkgs.openssl
       pkgs.coreutils
+      pkgs.prometheus.cli
     ];
   }
   ''
@@ -106,8 +107,12 @@ pkgs.runCommand "netbird-group-sync-retry"
     [ "$rc" -eq 0 ] || { echo "FAIL: late run exited $rc"; exit 1; }
     grep -q '^retry: 127.0.0.1:18443: ConnectionRefusedError' late.log \
       || { echo "FAIL: no retry logged"; exit 1; }
-    grep -q '^test_netbird_group_sync_last_success_seconds ' late.prom \
+    grep -q '^test_netbird_group_sync_last_success_timestamp_seconds ' late.prom \
       || { echo "FAIL: no success metric"; exit 1; }
+    grep -q '^test_netbird_group_sync_credential_expiry_timestamp_seconds{credential="pocketid"} 1893456000$' late.prom \
+      || { echo "FAIL: no Pocket ID expiry metric"; exit 1; }
+    # Format and promtool's lint (HELP, TYPE, naming).
+    promtool check metrics < late.prom
 
     echo "== gone: the mesh name never resolves"
     start=$(date +%s)

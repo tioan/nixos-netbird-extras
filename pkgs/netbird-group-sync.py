@@ -235,13 +235,13 @@ if changed or errors:
     log(f"done: {changed} of {len(config['people'])} people updated, {errors} errors")
 
 metrics = [
-    f"# HELP {prefix}netbird_group_sync_last_success_seconds Unix time of the last group sync run without errors.",
-    f"# TYPE {prefix}netbird_group_sync_last_success_seconds gauge",
-    f"{prefix}netbird_group_sync_last_success_seconds {int(time.time())}",
-    f"# HELP {prefix}netbird_group_sync_credential_expiry_seconds Unix time the group sync's credential expires.",
-    f"# TYPE {prefix}netbird_group_sync_credential_expiry_seconds gauge",
+    f"# HELP {prefix}netbird_group_sync_last_success_timestamp_seconds Unix time of the last group sync run without errors.",
+    f"# TYPE {prefix}netbird_group_sync_last_success_timestamp_seconds gauge",
+    f"{prefix}netbird_group_sync_last_success_timestamp_seconds {int(time.time())}",
+    f"# HELP {prefix}netbird_group_sync_credential_expiry_timestamp_seconds Unix time the group sync's credential expires.",
+    f"# TYPE {prefix}netbird_group_sync_credential_expiry_timestamp_seconds gauge",
 ]
-metrics += [f'{prefix}netbird_group_sync_credential_expiry_seconds{{credential="{label(c)}"}} {t}' for c, t in sorted(expiry.items())]
+metrics += [f'{prefix}netbird_group_sync_credential_expiry_timestamp_seconds{{credential="{label(c)}"}} {t}' for c, t in sorted(expiry.items())]
 metrics += [
     f"# HELP {prefix}netbird_group_sync_unmanaged_person Pocket ID user in a required group but not in {label(people_source)}.",
     f"# TYPE {prefix}netbird_group_sync_unmanaged_person gauge",
