@@ -135,7 +135,7 @@ and `configFile = ./group-sync.json;` instead of `settings`. When the IaC comput
 Credentials:
 
 - **NetBird:** a personal access token of a service user that may update users. NetBird 0.81+ requires the role `admin` for that (updating a user checks the users-create permission).
-- **Pocket ID:** an API key, best of a dedicated admin user. Pocket ID cannot scope API keys, so this key can do anything an admin can – fence it in front of Pocket ID: from the sync host's address, allow only `GET` on `/api/users`, `/api/users/<id>` and `/api/api-keys`, and refuse every other request carrying an `X-API-Key`. If the host reaches Pocket ID over an overlay, set `pocketId.connectAddress` to Pocket ID's overlay name; TLS still checks the name in `pocketId.url`.
+- **Pocket ID:** an API key, best of a dedicated admin user. Pocket ID 2.x cannot scope API keys, so there this key can do anything an admin can – fence it in front of Pocket ID: from the sync host's address, allow only `GET` on `/api/admin/users` (Pocket ID 3), `/api/users` (2.x) and `/api/api-keys`, and refuse every other request carrying an `X-API-Key`. If the host reaches Pocket ID over an overlay, set `pocketId.connectAddress` to Pocket ID's overlay name; TLS still checks the name in `pocketId.url`.
 
 | Option | Default | |
 |---|---|---|

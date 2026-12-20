@@ -8,8 +8,9 @@
 #  - NetBird: a personal access token of a service user that may update
 #    users (NetBird 0.81: role admin; updating a user checks Users/Create).
 #  - Pocket ID: an API key of an admin user. Pocket ID cannot scope API
-#    keys, so fence the key in front of Pocket ID (only GET on /api/users,
-#    /api/users/<id> and /api/api-keys from this host's address).
+#    keys on 2.x, so fence the key in front of Pocket ID: from this host's
+#    address only GET on /api/admin/users (Pocket ID 3), /api/users (2.x)
+#    and /api/api-keys.
 #
 # A sandboxed services.textfileMetrics writer: it publishes the script's
 # metrics only after a run that exited 0, so a failing run never moves the

@@ -3,6 +3,11 @@
 #  - late: both servers come up a few seconds after the run started, as
 #    after a mesh or netbird-server restart - the run retries the refused
 #    connections, succeeds and writes its metrics, which promtool checks.
+#    Pocket ID 3 here: the user list is under /api/admin/users only.
+#  - v2: Pocket ID 2.x, /api/admin/users answers 404 - the run takes
+#    /api/users instead.
+#  - fenced: /api/admin/users answers 403 (a proxy rule without the new
+#    path) - the run fails instead of trying the other path.
 #  - gone: Pocket ID's mesh name never resolves (the build sandbox has no
 #    DNS) - the run retries for CONNECT_RETRY_SECONDS, then fails and writes
 #    no metrics, so a staleness alert and the failed unit still show it.
@@ -28,7 +33,8 @@ let
     }
   );
 
-  # Answers just the GETs the sync makes, with alice already in sync.
+  # Answers just the GETs the sync makes, with alice already in sync. The
+  # last argument picks Pocket ID's user list: v3, v2 or fenced (as above).
   server = pkgs.writers.writePython3 "fake-apis" { flakeIgnore = [ "E501" ]; } ''
     import json
     import ssl
@@ -36,10 +42,10 @@ let
     import threading
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-    cert, key, pocketid_port, netbird_port = sys.argv[1:5]
+    cert, key, pocketid_port, netbird_port, version = sys.argv[1:6]
     page = {"pagination": {"totalPages": 1}}
     routes = {
-        "/api/users": {**page, "data": [{"id": "pi-alice", "username": "alice", "userGroups": [{"id": "pi-members"}], "disabled": False}]},
+        "/api/users" if version == "v2" else "/api/admin/users": {**page, "data": [{"id": "pi-alice", "username": "alice", "userGroups": [{"id": "pi-members"}], "disabled": False}]},
         "/api/api-keys": {**page, "data": [{"expiresAt": "2030-01-01T00:00:00Z"}]},
     }
     netbird_routes = {
@@ -51,8 +57,13 @@ let
     def handler(table):
         class H(BaseHTTPRequestHandler):
             def do_GET(self):
-                body = table.get(self.path.split("?")[0])
-                self.send_response(200 if body is not None else 404)
+                path = self.path.split("?")[0]
+                body = table.get(path)
+                status = 200 if body is not None else 404
+                if version == "fenced" and path == "/api/admin/users":
+                    status = 403
+                print(status, path, flush=True)
+                self.send_response(status)
                 self.end_headers()
                 self.wfile.write(json.dumps(body).encode())
 
@@ -98,11 +109,12 @@ pkgs.runCommand "netbird-group-sync-retry"
       CONNECT_RETRY_SECONDS=20 METRIC_PREFIX=test_
 
     echo "== late: servers start 3 s after the run"
-    ( sleep 3; exec ${server} srv.pem srv.key 18443 18095 ) > server.log 2>&1 &
+    ( sleep 3; exec ${server} srv.pem srv.key 18443 18095 v3 ) > server.log 2>&1 &
     pid=$!
     rc=0
     METRICS_FILE=$PWD/late.prom POCKETID_CONNECT=127.0.0.1 ${sync}/bin/netbird-group-sync > late.log 2>&1 || rc=$?
     kill $pid
+    wait $pid || true
     cat late.log
     [ "$rc" -eq 0 ] || { echo "FAIL: late run exited $rc"; exit 1; }
     grep -q '^retry: 127.0.0.1:18443: ConnectionRefusedError' late.log \
@@ -113,6 +125,35 @@ pkgs.runCommand "netbird-group-sync-retry"
       || { echo "FAIL: no Pocket ID expiry metric"; exit 1; }
     # Format and promtool's lint (HELP, TYPE, naming).
     promtool check metrics < late.prom
+    ! grep -q ' /api/users$' <(grep '^404' server.log) \
+      || { echo "FAIL: 2.x path asked on Pocket ID 3"; exit 1; }
+
+    echo "== v2: the user list under its 2.x path"
+    ${server} srv.pem srv.key 18443 18095 v2 > v2-server.log 2>&1 &
+    pid=$!
+    rc=0
+    METRICS_FILE=$PWD/v2.prom POCKETID_CONNECT=127.0.0.1 ${sync}/bin/netbird-group-sync > v2.log 2>&1 || rc=$?
+    kill $pid
+    wait $pid || true
+    cat v2.log v2-server.log
+    [ "$rc" -eq 0 ] || { echo "FAIL: v2 run exited $rc"; exit 1; }
+    grep -q '^404 /api/admin/users$' v2-server.log \
+      || { echo "FAIL: the 3.x path was not tried first"; exit 1; }
+    grep -q '^test_netbird_group_sync_last_success_timestamp_seconds ' v2.prom \
+      || { echo "FAIL: no success metric on 2.x"; exit 1; }
+
+    echo "== fenced: 403 on the 3.x path is an error, not a 2.x server"
+    ${server} srv.pem srv.key 18443 18095 fenced > fenced-server.log 2>&1 &
+    pid=$!
+    rc=0
+    METRICS_FILE=$PWD/fenced.prom POCKETID_CONNECT=127.0.0.1 ${sync}/bin/netbird-group-sync > fenced.log 2>&1 || rc=$?
+    kill $pid
+    wait $pid || true
+    cat fenced.log
+    [ "$rc" -ne 0 ] || { echo "FAIL: fenced run succeeded"; exit 1; }
+    grep -q 'GET /api/admin/users.*HTTP 403' fenced.log \
+      || { echo "FAIL: no 403 in the log"; exit 1; }
+    [ ! -e fenced.prom ] || { echo "FAIL: metrics written after a fenced run"; exit 1; }
 
     echo "== gone: the mesh name never resolves"
     start=$(date +%s)
