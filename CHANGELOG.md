@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.3.0 – unreleased
+## v0.3.0 – 2026-12-20
 
 - The group sync works with Pocket ID 3, which moved the user list from `/api/users` to `/api/admin/users`. It asks for the new path first and takes the old one if the answer is 404, so the same version runs before and after Pocket ID's upgrade.
 - **Before updating:** if a proxy in front of Pocket ID restricts the sync's API key to certain paths, allow `GET /api/admin/users` too. A 403 there fails the run.
