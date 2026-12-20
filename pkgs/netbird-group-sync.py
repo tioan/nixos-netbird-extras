@@ -100,6 +100,14 @@ class PinnedHTTPSConnection(http.client.HTTPSConnection):
         self.sock = self._context.wrap_socket(sock, server_hostname=self.host)
 
 
+class HTTPStatusError(RuntimeError):
+    """An answer with an HTTP status of 300 or more."""
+
+    def __init__(self, status, message):
+        super().__init__(message)
+        self.status = status
+
+
 def call(conn, method, path, headers, body=None):
     # http.client sends no User-Agent of its own, and WAFs (CrowdSec's AppSec
     # among them) flag requests without one.
@@ -114,7 +122,7 @@ def call(conn, method, path, headers, body=None):
     finally:
         conn.close()
     if resp.status >= 300:
-        raise RuntimeError(f"{method} {path}: HTTP {resp.status} {payload[:300]!r}")
+        raise HTTPStatusError(resp.status, f"{method} {path}: HTTP {resp.status} {payload[:300]!r}")
     return json.loads(payload) if payload else None
 
 
@@ -139,6 +147,17 @@ def pocketid_list(path):
         page += 1
 
 
+def pocketid_user_list():
+    """Every Pocket ID user. Pocket ID 3 has the list under /api/admin/users;
+    2.x does not know that path (404) and has it under /api/users."""
+    try:
+        return pocketid_list("/admin/users")
+    except HTTPStatusError as e:
+        if e.status != 404:
+            raise
+    return pocketid_list("/users")
+
+
 def epoch(stamp):
     """RFC 3339 from Go (up to nanoseconds, maybe "Z") -> Unix time."""
     stamp = re.sub(r"(\.\d{6})\d+", r"\1", stamp).replace("Z", "+00:00")
@@ -156,7 +175,7 @@ required = {g["pocketid_id"] for g in groups if g["name"] in config["required_gr
 managed = {p["pocketid_id"] for p in config["people"].values()}
 errors = 0
 
-pocketid_users = {u["id"]: u for u in pocketid_list("/users")}
+pocketid_users = {u["id"]: u for u in pocketid_user_list()}
 netbird_users = {u["id"]: u for u in netbird("GET", "/users")}
 
 changed = 0
